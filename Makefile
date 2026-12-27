@@ -1,4 +1,4 @@
-VERSION ?= 1.14.02
+VERSION ?= 1.15.00
 NAME ?= "openrmf-api-controls"
 AUTHOR ?= "Dale Bingham"
 PORT_EXT ?= 8094
@@ -29,7 +29,6 @@ version:
 	@echo ${VERSION}
 
 dockerhub:
-	docker tag $(NAME)\:$(VERSION) ${DOCKERHUB_ACCOUNT}\/$(NAME)\:$(VERSION)
-	docker push ${DOCKERHUB_ACCOUNT}\/$(NAME)\:$(VERSION)
+	docker buildx build --platform linux/amd64,linux/arm64 --no-cache=$(NO_CACHE) -t docker.io/${DOCKERHUB_ACCOUNT}\/$(NAME):$(VERSION) --push .
 
 DEFAULT: build

@@ -3,8 +3,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Text;
-using NATS.Client;
+using System.Threading;
+using System.Threading.Tasks;
+using NATS.Client.Core;
+using NATS.Net;
 using openrmf_api_controls.Models;
 using Newtonsoft.Json;
 using NLog;
@@ -12,67 +14,73 @@ using NLog;
 namespace openrmf_api_controls.Classes
 {
     public static class NATSClient
-    {        
+    {
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+
+        #region NATS Setup
+        // add the options for the server, reconnecting, and the handler events
+        public static NatsOpts GetNATSOptions()
+        {
+            var opts = new NatsOpts
+            {
+                Url = Environment.GetEnvironmentVariable("NATSSERVERURL"),
+                // Keep trying to reconnect forever
+                MaxReconnectRetry = -1,
+                // Wait 2 seconds between reconnect attempts
+                ReconnectWaitMax = TimeSpan.FromSeconds(2),
+                RequestTimeout = RequestTimeout,
+                Name = "openrmf-api-controls"
+            };
+
+            return opts;
+        }
+
+        public static NatsClient GetNATSClient() {
+            NatsClient natsClient = new NatsClient(GetNATSOptions());
+            var connection = natsClient.Connection;
+            var hasConnected = 0;
+            var logger = LogManager.GetLogger("openrmf_api_controls");
+
+            connection.ServerError += (sender, args) =>
+            {
+                logger.Error("NATS server error: {0}", args.Error);
+                return ValueTask.CompletedTask;
+            };
+
+            connection.ConnectionOpened += (sender, args) =>
+            {
+                var eventName = Interlocked.Exchange(ref hasConnected, 1) == 0
+                    ? "Connection opened"
+                    : "Connection reconnected";
+                logger.Info("NATS {0}: {1}", eventName, args);
+                return ValueTask.CompletedTask;
+            };
+
+            connection.ConnectionDisconnected += (sender, args) =>
+            {
+                logger.Info("NATS connection disconnected: {0}", args);
+                return ValueTask.CompletedTask;
+            };
+
+            connection.ReconnectFailed += (sender, args) =>
+            {
+                logger.Warn("NATS reconnect attempt failed: {0}", args);
+                return ValueTask.CompletedTask;
+            };
+            return natsClient;
+        }
+        #endregion
+
         /// <summary>
         /// Return a list of controls based on filter and PII
         /// </summary>
         /// <param name="impactlevel">The impact level of the controls to return.</param>
         /// <param name="pii">Boolean to return the PII elements or not.</param>
         /// <returns></returns>
-        public static List<ControlSet> GetControlRecords(string impactlevel, bool pii){
-            // get the result ready to receive the info and send on
-            List<ControlSet> controls = new List<ControlSet>();
-            // setup the filter for impact level and PII for controls
+        public static async Task<List<ControlSet>> GetControlRecords(string impactlevel, bool pii){
             Filter controlFilter = new Filter() {impactLevel = impactlevel, pii = pii};
-            // Create a new connection factory to create a connection.
-            ConnectionFactory cf = new ConnectionFactory();
-
-            var logger = LogManager.GetLogger("openrmf_api_controls");
-
-            // add the options for the server, reconnecting, and the handler events
-            Options opts = ConnectionFactory.GetDefaultOptions();
-            opts.MaxReconnect = -1;
-            opts.ReconnectWait = 1000;
-            opts.Name = "openrmf-api-controls";
-            opts.Url = Environment.GetEnvironmentVariable("NATSSERVERURL");
-            opts.AsyncErrorEventHandler += (sender, events) =>
-            {
-                logger.Info("NATS client error. Server: {0}. Message: {1}. Subject: {2}", events.Conn.ConnectedUrl, events.Error, events.Subscription.Subject);
-            };
-
-            opts.ServerDiscoveredEventHandler += (sender, events) =>
-            {
-                logger.Info("A new server has joined the cluster: {0}", events.Conn.DiscoveredServers);
-            };
-
-            opts.ClosedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Closed: {0}", events.Conn.ConnectedUrl);
-            };
-
-            opts.ReconnectedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Reconnected: {0}", events.Conn.ConnectedUrl);
-            };
-
-            opts.DisconnectedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Disconnected: {0}", events.Conn.ConnectedUrl);
-            };
-            
-            // Creates a live connection to the NATS Server with the above options
-            IConnection c = cf.CreateConnection(opts);
-
-            // send the message with data of the filter serialized
-            Msg reply = c.Request("openrmf.controls", Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(controlFilter)), 10000);
-            // save the reply and get back the checklist to score
-            if (reply != null) {
-                controls = JsonConvert.DeserializeObject<List<ControlSet>>(Compression.DecompressString(Encoding.UTF8.GetString(reply.Data)));
-                c.Close();
-                return controls;
-            }
-            c.Close();
-            return controls;
+            string response = await RequestAsync("openrmf.controls", JsonConvert.SerializeObject(controlFilter));
+            return JsonConvert.DeserializeObject<List<ControlSet>>(Compression.DecompressString(response));
         }
 
 
@@ -81,58 +89,18 @@ namespace openrmf_api_controls.Classes
         /// </summary>
         /// <param name="term">The control title or search to get a control record back.</param>
         /// <returns></returns>
-        public static ControlSet GetControlRecord(string term){
-            // get the result ready to receive the info and send on
-            ControlSet control = new ControlSet();
-            // Create a new connection factory to create a connection.
-            ConnectionFactory cf = new ConnectionFactory();
+        public static async Task<ControlSet> GetControlRecord(string term){
+            string response = await RequestAsync("openrmf.controls.search", term);
+            return JsonConvert.DeserializeObject<ControlSet>(Compression.DecompressString(response));
+        }
 
-            var logger = LogManager.GetLogger("openrmf_api_controls");
-
-            // add the options for the server, reconnecting, and the handler events
-            Options opts = ConnectionFactory.GetDefaultOptions();
-            opts.MaxReconnect = -1;
-            opts.ReconnectWait = 1000;
-            opts.Name = "openrmf-api-controls";
-            opts.Url = Environment.GetEnvironmentVariable("NATSSERVERURL");
-            opts.AsyncErrorEventHandler += (sender, events) =>
-            {
-                logger.Info("NATS client error. Server: {0}. Message: {1}. Subject: {2}", events.Conn.ConnectedUrl, events.Error, events.Subscription.Subject);
-            };
-
-            opts.ServerDiscoveredEventHandler += (sender, events) =>
-            {
-                logger.Info("A new server has joined the cluster: {0}", events.Conn.DiscoveredServers);
-            };
-
-            opts.ClosedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Closed: {0}", events.Conn.ConnectedUrl);
-            };
-
-            opts.ReconnectedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Reconnected: {0}", events.Conn.ConnectedUrl);
-            };
-
-            opts.DisconnectedEventHandler += (sender, events) =>
-            {
-                logger.Info("Connection Disconnected: {0}", events.Conn.ConnectedUrl);
-            };
-            
-            // Creates a live connection to the NATS Server with the above options
-            IConnection c = cf.CreateConnection(opts);
-
-            // send the message with data of the filter serialized
-            Msg reply = c.Request("openrmf.controls.search", Encoding.UTF8.GetBytes(term), 10000);
-            // save the reply and get back the checklist to score
-            if (reply != null) {
-                control = JsonConvert.DeserializeObject<ControlSet>(Compression.DecompressString(Encoding.UTF8.GetString(reply.Data)));
-                c.Close();
-                return control;
-            }
-            c.Close();
-            return control;
+        private static async Task<string> RequestAsync(string subject, string data)
+        {
+            await using var client = GetNATSClient();
+            using var timeout = new CancellationTokenSource(RequestTimeout);
+            var reply = await client.RequestAsync<string, string>(subject, data, cancellationToken: timeout.Token);
+            reply.EnsureSuccess();
+            return reply.Data ?? throw new InvalidOperationException($"NATS request to {subject} returned no data.");
         }
     }
 }
