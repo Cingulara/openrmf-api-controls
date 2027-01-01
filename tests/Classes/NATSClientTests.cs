@@ -2,6 +2,7 @@
 // Licensed under the GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007 license.
 
 using System;
+using System.Threading.Tasks;
 using Xunit;
 using openrmf_api_controls.Classes;
 
@@ -19,8 +20,12 @@ namespace tests.Classes
     ///
     /// Integration tests against a real NATS server are out of scope here.
     /// </summary>
-    public class NATSClientTests
+    [Collection("NATS environment")]
+    public class NATSClientTests : IDisposable
     {
+        private readonly string? _originalUrl = Environment.GetEnvironmentVariable("NATSSERVERURL");
+
+        public void Dispose() => Environment.SetEnvironmentVariable("NATSSERVERURL", _originalUrl);
         // ─── PASS: type-level sanity checks ──────────────────────────────────────
 
         [Fact]
@@ -60,7 +65,7 @@ namespace tests.Classes
             var method = typeof(NATSClient).GetMethod("GetControlRecords");
             Assert.NotNull(method);
             Assert.Equal(
-                typeof(System.Collections.Generic.List<openrmf_api_controls.Models.ControlSet>),
+                typeof(System.Threading.Tasks.Task<System.Collections.Generic.List<openrmf_api_controls.Models.ControlSet>>),
                 method!.ReturnType);
         }
 
@@ -70,7 +75,7 @@ namespace tests.Classes
             var method = typeof(NATSClient).GetMethod("GetControlRecord");
             Assert.NotNull(method);
             Assert.Equal(
-                typeof(openrmf_api_controls.Models.ControlSet),
+                typeof(System.Threading.Tasks.Task<openrmf_api_controls.Models.ControlSet>),
                 method!.ReturnType);
         }
 
@@ -80,39 +85,39 @@ namespace tests.Classes
         // catching that exception and returning the appropriate HTTP status code.
 
         [Fact]
-        public void Test_GetControlRecords_NoServer_ThrowsException()
+        public async Task Test_GetControlRecords_NoServer_ThrowsException()
         {
             // Ensure no valid NATS URL is set so the connection always fails
             Environment.SetEnvironmentVariable("NATSSERVERURL", "nats://localhost:14222");
 
-            Assert.ThrowsAny<Exception>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 NATSClient.GetControlRecords("low", false));
         }
 
         [Fact]
-        public void Test_GetControlRecords_WithPii_NoServer_ThrowsException()
+        public async Task Test_GetControlRecords_WithPii_NoServer_ThrowsException()
         {
             Environment.SetEnvironmentVariable("NATSSERVERURL", "nats://localhost:14222");
 
-            Assert.ThrowsAny<Exception>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 NATSClient.GetControlRecords("high", true));
         }
 
         [Fact]
-        public void Test_GetControlRecord_NoServer_ThrowsException()
+        public async Task Test_GetControlRecord_NoServer_ThrowsException()
         {
             Environment.SetEnvironmentVariable("NATSSERVERURL", "nats://localhost:14222");
 
-            Assert.ThrowsAny<Exception>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 NATSClient.GetControlRecord("AC-1"));
         }
 
         [Fact]
-        public void Test_GetControlRecord_EmptyTerm_NoServer_ThrowsException()
+        public async Task Test_GetControlRecord_EmptyTerm_NoServer_ThrowsException()
         {
             Environment.SetEnvironmentVariable("NATSSERVERURL", "nats://localhost:14222");
 
-            Assert.ThrowsAny<Exception>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 NATSClient.GetControlRecord(string.Empty));
         }
 
@@ -123,12 +128,12 @@ namespace tests.Classes
         [InlineData("moderate", false)]
         [InlineData("high",     false)]
         [InlineData("high",     true)]
-        public void Test_GetControlRecords_AnyImpactLevel_NoServer_ThrowsException(
+        public async Task Test_GetControlRecords_AnyImpactLevel_NoServer_ThrowsException(
             string impactLevel, bool pii)
         {
             Environment.SetEnvironmentVariable("NATSSERVERURL", "nats://localhost:14222");
 
-            Assert.ThrowsAny<Exception>(() =>
+            await Assert.ThrowsAnyAsync<Exception>(() =>
                 NATSClient.GetControlRecords(impactLevel, pii));
         }
     }

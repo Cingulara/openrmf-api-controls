@@ -19,6 +19,7 @@ namespace tests.Controllers
     /// exception-handling branch and return 400 Bad Request – verifying that the
     /// controller never lets an unhandled exception bubble out to the caller.
     /// </summary>
+    [Collection("NATS environment")]
     public class ControlsControllerTests
     {
         private readonly Mock<ILogger<ControlsController>> _mockLogger;

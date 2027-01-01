@@ -41,7 +41,7 @@ namespace openrmf_api_controls.Controllers
         {
             try {
                 _logger.LogInformation("Calling GetAllControls({0}, {1})", impactlevel, pii.ToString());
-                var listing = NATSClient.GetControlRecords(impactlevel, pii);
+                var listing = await NATSClient.GetControlRecords(impactlevel, pii);
                 if (listing != null) {
                     _logger.LogInformation("Called GetAllControls({0}, {1}) successfully", impactlevel, pii.ToString());
                     return Ok(listing);
@@ -73,7 +73,7 @@ namespace openrmf_api_controls.Controllers
         {
             try {
                 _logger.LogInformation("Calling GetAllMajorControls()");
-                var listing = NATSClient.GetControlRecords("high", true);
+                var listing = await NATSClient.GetControlRecords("high", true);
                 if (listing != null) {
                     _logger.LogInformation("Called GetAllMajorControls() successfully");
                     // get just the id, number, and title
@@ -114,7 +114,7 @@ namespace openrmf_api_controls.Controllers
             _logger.LogInformation("Calling GetControl({0})", term);
             if (!string.IsNullOrEmpty(term)) {
                 try {
-                    var record = NATSClient.GetControlRecord(term);
+                    var record = await NATSClient.GetControlRecord(term);
                     if (record == null) {
                         _logger.LogWarning("GetControl({0}) term not found", term);
                         return NotFound();

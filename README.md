@@ -11,6 +11,10 @@ NIST controls but in an API that can match the CCI to NIST XML from DISA.
 
 ## Making your local Docker image
 make docker
+make dockerhub
 
 ## Moq with xUnit
 * dotnet add reference ..\path-to-file\xxxxx.csproj
+
+## Testing
+Run `dotnet test tests/openrmf-api-controls-tests.csproj`. NATS integration tests require an isolated NATS server; set `NATS_TEST_SERVER_URL` to its URL to run them. They are skipped when the variable is unset.

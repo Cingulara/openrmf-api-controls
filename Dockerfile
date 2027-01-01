@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build-env
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build-env
 RUN mkdir /app
 WORKDIR /app
 
@@ -12,7 +12,7 @@ RUN dotnet build
 RUN dotnet publish --runtime linux-musl-x64 -c Release -o out --self-contained true
 
 # build runtime image with DoD CA Certificates
-FROM docker.io/cingulara/openrmf-base:1.14.03
+FROM docker.io/cingulara/openrmf-base:1.15.00
 RUN apk update && apk upgrade && rm -rf /var/cache/apk/*
 
 RUN mkdir /app
