@@ -1,15 +1,19 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build-env
-RUN mkdir /app
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build-env
+ARG TARGETARCH
 WORKDIR /app
 
-# copy the project and restore as distinct layers in the image
-COPY src/*.csproj ./
-RUN dotnet restore
+# Map Docker's TARGETARCH to .NET's Alpine RID
+RUN case "$TARGETARCH" in \
+        amd64) echo "linux-musl-x64" > /tmp/rid ;; \
+        arm64) echo "linux-musl-arm64" > /tmp/rid ;; \
+        *) echo "Unsupported arch: $TARGETARCH" >&2; exit 1 ;; \
+    esac
 
-# copy the rest and build
+COPY src/*.csproj ./
+RUN dotnet restore -r $(cat /tmp/rid)
+
 COPY src/ ./
-RUN dotnet build
-RUN dotnet publish --runtime linux-musl-x64 -c Release -o out --self-contained true
+RUN dotnet publish -r $(cat /tmp/rid) -c Release -o out --self-contained true
 
 # build runtime image with DoD CA Certificates
 FROM docker.io/cingulara/openrmf-base:1.15.00

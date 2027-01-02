@@ -18,3 +18,11 @@ make dockerhub
 
 ## Testing
 Run `dotnet test tests/openrmf-api-controls-tests.csproj`. NATS integration tests require an isolated NATS server; set `NATS_TEST_SERVER_URL` to its URL to run them. They are skipped when the variable is unset.
+
+### How to run NATS
+* docker run --rm --name nats-main -p 4222:4222 -p 6222:6222 -p 8222:8222 nats
+* this is the default and lets you run a NATS server version 1.2.0 (as of 8/2018)
+* just runs in memory and no streaming (that is separate)
+
+## .NET 10
+Need to at a minimum use the `mcr.microsoft.com/dotnet/sdk:10.0` image to run this.
